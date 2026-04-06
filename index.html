@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Pong Game</title>
+
+<style>
+body {
+    margin: 0;
+    overflow: hidden;
+    background: black;
+    font-family: Arial;
+}
+
+canvas {
+    display: block;
+}
+
+/* UI */
+#ui {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    color: white;
+    font-size: 20px;
+}
+
+#startBtn {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    padding: 15px 30px;
+    font-size: 20px;
+    cursor: pointer;
+}
+
+/* Кнопки управления */
+.controls {
+    position: absolute;
+    right: 10px;
+    bottom: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.control-btn {
+    width: 60px;
+    height: 60px;
+    font-size: 24px;
+    border: none;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.2);
+    color: white;
+}
+</style>
+</head>
+
+<body>
+
+<div id="ui">
+    Очки: <span id="score">0</span><br>
+    Время: <span id="time">60</span>
+</div>
+
+<button id="startBtn">Старт</button>
+
+<div class="controls">
+    <button class="control-btn" id="upBtn">↑</button>
+    <button class="control-btn" id="downBtn">↓</button>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+let canvas = document.getElementById("game");
+let ctx = canvas.getContext("2d");
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener("resize", resize);
+
+// Параметры
+let ballSize = 10;
+let paddleWidth = 12;
+let paddleHeight = 120;
+
+let rightY = 200;
+let paddleSpeed = 25;
+
+let score = 0;
+let time = 60;
+let gameRunning = false;
+
+// Мяч
+let ball = {
+    x: 0,
+    y: 0,
+    xSpeed: 6,
+    ySpeed: 4
+};
+
+function resetBall() {
+    ball.x = canvas.width / 2;
+    ball.y = canvas.height / 2;
+    ball.xSpeed = 6 * (Math.random() > 0.5 ? 1 : -1);
+    ball.ySpeed = 4;
+}
+
+// 📌 ДВИЖЕНИЕ МЯЧА
+function moveBall() {
+
+    // Верх/низ
+    if (ball.y < ballSize || ball.y > canvas.height - ballSize) {
+        ball.ySpeed *= -1;
+    }
+
+    // Стена слева (БЕЗ очков!)
+    if (ball.x < ballSize) {
+        ball.xSpeed *= -1;
+    }
+
+    // Ракетка (ЗДЕСЬ начисляем очки)
+    if (
+        ball.x > canvas.width - paddleWidth - ballSize &&
+        ball.y > rightY &&
+        ball.y < rightY + paddleHeight
+    ) {
+        ball.xSpeed *= -1.1;
+        score++; // ✅ очко только здесь
+    }
+
+    // Промах
+    if (ball.x > canvas.width) {
+        resetBall();
+    }
+
+    ball.x += ball.xSpeed;
+    ball.y += ball.ySpeed;
+}
+
+// 🎨 ОТРИСОВКА
+function draw() {
+
+    let grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    grad.addColorStop(0, "#1a1a2e");
+    grad.addColorStop(1, "#16213e");
+
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // линия
+    ctx.setLineDash([10, 10]);
+    ctx.strokeStyle = "white";
+    ctx.beginPath();
+    ctx.moveTo(canvas.width/2, 0);
+    ctx.lineTo(canvas.width/2, canvas.height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // мяч
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, ballSize, 0, Math.PI * 2);
+    ctx.fillStyle = "white";
+    ctx.fill();
+
+    // ракетка
+    ctx.fillRect(canvas.width - paddleWidth, rightY, paddleWidth, paddleHeight);
+}
+
+// 🎮 УПРАВЛЕНИЕ
+
+// клавиатура
+document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowUp") rightY -= paddleSpeed;
+    if (e.key === "ArrowDown") rightY += paddleSpeed;
+});
+
+// кнопки (клик)
+document.getElementById("upBtn").onclick = () => {
+    rightY -= paddleSpeed;
+};
+
+document.getElementById("downBtn").onclick = () => {
+    rightY += paddleSpeed;
+};
+
+// удержание кнопок (очень важно для телефона)
+let intervalUp, intervalDown;
+
+document.getElementById("upBtn").ontouchstart = () => {
+    intervalUp = setInterval(() => rightY -= paddleSpeed, 50);
+};
+document.getElementById("upBtn").ontouchend = () => clearInterval(intervalUp);
+
+document.getElementById("downBtn").ontouchstart = () => {
+    intervalDown = setInterval(() => rightY += paddleSpeed, 50);
+};
+document.getElementById("downBtn").ontouchend = () => clearInterval(intervalDown);
+
+// свайп по экрану
+canvas.addEventListener("touchmove", (e) => {
+    let touch = e.touches[0];
+    rightY = touch.clientY - paddleHeight / 2;
+});
+
+// 🎯 ИГРОВОЙ ЦИКЛ
+function gameLoop() {
+    if (!gameRunning) return;
+
+    moveBall();
+    draw();
+
+    requestAnimationFrame(gameLoop);
+}
+
+// ⏱ ТАЙМЕР
+function startTimer() {
+    let interval = setInterval(() => {
+
+        if (!gameRunning) {
+            clearInterval(interval);
+            return;
+        }
+
+        time--;
+        document.getElementById("time").textContent = time;
+        document.getElementById("score").textContent = score;
+
+        if (time <= 0) {
+            gameRunning = false;
+            alert("Игра окончена! Очки: " + score);
+            document.getElementById("startBtn").style.display = "block";
+            clearInterval(interval);
+        }
+
+    }, 1000);
+}
+
+// ▶️ СТАРТ
+document.getElementById("startBtn").onclick = () => {
+
+    score = 0;
+    time = 60;
+
+    rightY = canvas.height/2 - paddleHeight/2;
+
+    document.getElementById("score").textContent = score;
+    document.getElementById("time").textContent = time;
+
+    resetBall();
+
+    gameRunning = true;
+    document.getElementById("startBtn").style.display = "none";
+
+    startTimer();
+    gameLoop();
+};
+
+</script>
+
+</body>
+</html>
